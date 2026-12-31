@@ -1,0 +1,29 @@
+{
+  "name": "rift-rush",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite arcade/rift-rush --host 127.0.0.1",
+    "build": "vite build arcade/rift-rush --base ./ --outDir ../../dist/arcade/rift-rush --emptyOutDir",
+    "release:build": "vite build arcade/rift-rush --base ./ --outDir ../../release/mega-chip/games/rift-rush --emptyOutDir",
+    "release:check": "pnpm build && node tools/check-release.mjs",
+    "preview": "vite preview arcade/rift-rush --outDir ../../dist/arcade/rift-rush --host 127.0.0.1",
+    "test": "node --test tests/*.test.js",
+    "qa": "node tests/browser.mjs",
+    "qa:full": "node tests/browser.mjs --full",
+    "benchmark": "node tools/benchmark.mjs",
+    "offline": "node tools/offline.mjs",
+    "arcade:preview": "node tools/arcade-preview.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "@fontsource/orbitron": "5.2.6",
+    "@fontsource/barlow-condensed": "5.2.6",
+    "@fontsource/barlow": "5.2.6"
+  },
+  "devDependencies": {
+    "vite": "7.3.1",
+    "playwright-core": "1.57.0"
+  }
+}

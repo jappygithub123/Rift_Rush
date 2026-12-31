@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 451 204" fill-rule="evenodd">
+  <defs>
+    <linearGradient id="chrome" x2="0" y2="100%"><stop stop-color="#fff"/><stop offset="1" stop-color="#dfe4ff"/></linearGradient>
+    <linearGradient id="acid" x2=".12" y2="1"><stop stop-color="#e4ff62"/><stop offset="1" stop-color="#b9ff19"/></linearGradient>
+    <path id="r" d="M0 0h90l15 15v36L86 67h-10l26 28H63L31 57v38H0V28h31v17h42V26H0Z"/>
+  </defs>
+  <g transform="translate(49 3) skewX(-13)">
+    <g fill="url(#chrome)">
+      <use href="#r"/>
+      <path d="M114 0h34v95h-34zM158 0h114v26h-80v12h64v25h-64v32h-34zM280 0h119v26h-43v69h-33V26h-43z"/>
+    </g>
+    <g fill="url(#acid)" transform="translate(0 104)">
+      <use href="#r"/>
+      <path d="M113 0h31v68h38V0h31v78l-17 17h-67l-16-16zM239 0h83v26h-70v9h55l15 14v31l-15 15h-86V69h71v-9h-56l-15-14V16zM330 0h31v34h38V0h31v95h-31V61h-38v34h-31z" transform="translate(10 0) scale(.93 1)"/>
+    </g>
+  </g>
+</svg>
