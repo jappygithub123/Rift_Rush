@@ -8,17 +8,21 @@ Der Einstieg ist `arcade/rift-rush/index.html`. Vite baut ES-Module, Three.js, S
 
 `src/main.js` sammelt die Zeit zwischen Bildern und ruft die Simulation in Schritten von 1/120 s auf. Bei einem blockierten Hauptthread werden höchstens 200 ms nachgeholt. Im Hintergrund pausiert das Spiel. Sprünge prüfen überquerte Abschnittsgrenzen, Abstand zur Oberfläche, Ringradius und seitliche Auslenkung. Der Flug über eine Lücke benutzt die Verbindung der Rampenenden mit einem berechneten Höhenimpuls. Es gibt keine universelle kontinuierliche Kollisionsprüfung gegen beliebige Dreiecksnetze.
 
+Auf Prisma löst sich der Rampenflug von der Leitkurve. Vom Absprung aus folgt der Schwerpunkt zunächst einer Sehne im Weltraum. Quersteuerung und Höhenimpuls bleiben wirksam. Die Orientierung interpoliert über einen Zwischenrahmen zur geneigten Zielfläche. In der zweiten Flughälfte fängt das Magnetfeld die Kugel ein. Ein zu weit außen liegender Aufsatz verfehlt die Fahrbahn. Kurze manuelle Sprünge bleiben im lokalen Magnetfeld. In Röhren bestimmt die Winkelposition die lokale Normale. Beim Wandwechsel durchquert die Kugel den Durchmesser.
+
 ## Darstellung und Ton
 
 - `track.js` baut nahe und vereinfachte ferne Geometrie in Abschnitten. Der Shader zeichnet Hexagonränder, Impulse, Kontaktabdunklung, Ringe und Beschleuniger in Streckenkoordinaten.
-- `sky.js` zeichnet einen prozeduralen Nachthimmel mit Akkretionsscheibe. Instanzierte Asteroiden geben Tiefenhinweise.
-- `view.js` berechnet die Kamerabasis mit Quaternionen. Eine CubeCamera rendert eine dynamische Umgebung bei ausgeblendeter Kugel und reduzierter Streckengeometrie. Auflösung und Aktualisierung richten sich nach Grafikprofil und Bildzeit. Die Übersicht zeichnet dieselben Kurven orthografisch.
+- `sky.js` zeichnet einen prozeduralen Nachthimmel mit Akkretionsscheibe. Instanzierte Asteroiden geben Tiefenhinweise. Für Prisma berechnet der Shader den Schnitt des Blickstrahls mit der Toröffnung aus `portals.js`. Dahinter erscheint der nächste Himmel. Die Torrahmen und die Reflexion nutzen dieselbe Ebene.
+- `view.js` verwendet `camera.js` für die gefilterte Kamerabasis. Sie führt die lokale Rollbewegung über Quaternionen nach und richtet die seitliche Achse quer zur Fahrtrichtung aus. Eine CubeCamera rendert eine dynamische Umgebung bei ausgeblendeter Kugel und reduzierter Streckengeometrie. Auflösung und Aktualisierung richten sich nach Grafikprofil und Bildzeit. Die Übersicht zeichnet dieselben Kurven orthografisch.
 - `ui.js` und `style.css` liefern die Menü- und HUD-Ebene. Die Eingaben von Tastatur, Gamepad und mehreren Touchkontakten laufen in `main.js` zusammen.
-- `audio.js` erzeugt Web-Audio-Effekte und analysiert die Bassenergie der lokalen Musik für Lichtreaktionen. Der instrumentale Track wurde eigens mit Sound erzeugt und als 84,7 s lange Stereo-MP3 eingebunden. Die Tonwiedergabe startet nach einer Interaktion.
+- `audio.js` erzeugt Web-Audio-Effekte und analysiert die Bassenergie der lokalen Musik für Lichtreaktionen. Die fünf Instrumentalstücke wurden eigens mit Sound erzeugt. Ein HTML-Audioelement lädt jeweils nur den aktiven Titel. Im Mix wechselt es am Ende weiter. Die Einzelwahl wiederholt einen Titel. Eine kurze Hüllkurve glättet die Naht. Die Tonwiedergabe startet nach einer Interaktion.
 
 ## Daten
 
 `records.js` speichert Zeiten, Höchstpunktzahl und Ghost je Startkurs unter `rift-rush.eclipse.v2.run.<index>`. Einstellungen stehen in `rift-rush.eclipse.preferences.v1`. Ohne Zugriff auf localStorage bleibt der Fortschritt nur im Arbeitsspeicher. Lokale Dateien und Webserver können getrennte Speicherbereiche verwenden.
+
+Die Indizes 0, 1 und 2 bleiben für die Eclipse-Kurse reserviert, 3 und 4 für deren Abkürzungen. Prisma hat den Index 5. Seine Dimension ergibt sich auch im Replay aus dem Streckenmeter.
 
 Ghost v2 hält nominal zwölf Proben pro Sekunde und zusätzliche Zustandsübergänge fest. 30 Bytes kodieren Zeit, Weltposition, Quaternion, Fortschritt, Streckenmeter, Geschwindigkeit, Boost und Zustandsbits. Wiedergabe interpoliert Position und Rotation. Respawns sind harte Schnitte. Ungültige Dateien werden ignoriert. Alte lokale v1-Testdaten werden nicht übernommen.
 

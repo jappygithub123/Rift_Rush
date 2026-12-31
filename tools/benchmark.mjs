@@ -22,7 +22,7 @@ const { createRace, courses } = await import('../arcade/rift-rush/src/race.js')
 const importMs = performance.now() - start
 const routes = [
   [0, []], [0, ['needle']], [0, ['needle', 'flip']],
-  [1, []], [2, []], [2, ['flip']],
+  [1, []], [2, []], [2, ['flip']], [5, []],
 ]
 let peakHeap = process.memoryUsage().heapUsed
 
@@ -49,6 +49,18 @@ function run(index, shortcuts, batches) {
   assert.deepEqual(state.shortcuts, shortcuts)
   assert.equal(state.progress, 1)
   return { ticks, wallMs, score: state.score, splits: state.splits }
+}
+
+function routeLength(index, shortcuts) {
+  let course = courses[index], start = 0, distance = 0
+  for (const id of shortcuts) {
+    const link = courses[course.gate.index]
+    assert.equal(link.id, id)
+    distance += course.gate.s - start + link.length
+    course = courses[link.to]
+    start = course.rejoin
+  }
+  return distance + course.length - start
 }
 
 // Warm up every path. Keep the bot and the fixed tick rate identical to play.
@@ -81,7 +93,9 @@ const report = {
   msPer120Ticks: { p50: quantile(.5), p95: quantile(.95), max: quantile(1) },
   routes: routes.map(([index, shortcuts], i) => ({
     route: [courses[index].name, ...shortcuts.map(id => courses.find(c => c.id === id).name)].join(' → '),
-    timeSec: round(baseline[i].ticks / hz), score: baseline[i].score,
+    timeSec: round(baseline[i].ticks / hz),
+    meanKmh: round(3.6 * routeLength(index, shortcuts) * hz / baseline[i].ticks),
+    score: baseline[i].score,
     checkpoints: baseline[i].splits.length, meanRunMs: round(totals[i] / iterations),
   })),
 }
@@ -89,7 +103,7 @@ const report = {
 if (values.json) {
   console.log(JSON.stringify(report, null, 2))
 } else {
-  console.log(`Eclipse • Node ${report.node} • ${report.platform}/${report.arch} • ${hz} Hz • ${iterations} Durchläufe pro Variante`)
+  console.log(`Eclipse & Neon Abyss • Node ${report.node} • ${report.platform}/${report.arch} • ${hz} Hz • ${iterations} Durchläufe pro Variante`)
   console.table(report.routes)
   console.log(`Bot und Physik ohne Grafik oder Audio • ${report.ticksPerSecond} Schritte/s`)
   console.log(`Je 120 Schritte • Median ${report.msPer120Ticks.p50} ms • P95 ${report.msPer120Ticks.p95} ms • Maximum ${report.msPer120Ticks.max} ms`)

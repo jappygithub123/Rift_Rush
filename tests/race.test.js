@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { courses, sample, createRace } from '../arcade/rift-rush/src/race.js'
+import { courses, sample, createRace, dimensionAt } from '../arcade/rift-rush/src/race.js'
 
 const dt = 1 / 120
+const mainCourses = courses.map((c, i) => [i, c]).filter(([, c]) => c.from === undefined)
 const near = (a, b, tolerance = 1e-6) => assert.ok(Math.abs(a - b) < tolerance, `${a} vs ${b}`)
 function simulate(race, seconds, control, stop = () => false) {
   const events = []
@@ -79,7 +80,7 @@ function complete(index, shortcuts) {
   return { s, events }
 }
 
-for (const [index, course] of courses.slice(0, 3).entries()) {
+for (const [index, course] of mainCourses) {
   test(course.name + ' can be completed with all ramps, pads and checkpoints', () => {
     const { s, events } = complete(index, false)
     assert.equal(s.checkpoint, course.checkpoints.length)
@@ -112,9 +113,9 @@ test('Taking only Nadelöhr gives a time advantage even when Flip is missed', ()
 })
 
 test('All ramps clear the far edge across slow, cruising and boosted approaches', () => {
-  for (const [index, course] of courses.slice(0, 3).entries()) {
+  for (const [index, course] of mainCourses) {
     for (const [a, b] of course.gaps) {
-      for (const speed of [45, 64, 82, 105]) {
+      for (const speed of [45, 64, 78, 82, 105, 119]) {
         for (const boost of [false, true]) {
           const race = createRace(index)
           race.teleport(index, a - .1)
@@ -125,6 +126,14 @@ test('All ramps clear the far edge across slow, cruising and boosted approaches'
             return s.grounded
           })
           assert.ok(events.includes('jump'))
+          assert.equal(events.filter(t => t === 'jump').length, 1, 'Cleared two consecutive ramps without landing')
+          const hit = race.state.lastContact
+          assert.ok(hit && hit.kind === 'deck' && hit.s >= b)
+          assert.ok(hit.time <= race.state.time && race.state.time - hit.time <= dt)
+          assert.ok(hit.normalSpeed > 0)
+          const deck = sample(course, hit.s)
+          near(hit.normal.dot(deck.up), 1)
+          near(hit.point.distanceTo(deck.p.addScaledVector(deck.right, hit.x)), 0)
           assert.ok(race.state.grounded && race.state.s >= b, course.name + ' at ' + a)
         }
       }
@@ -148,6 +157,12 @@ test('Tunnel steering completes multiple full turns and jumping crosses its diam
   simulate(race, .5, () => ({}))
   assert.ok(s.grounded)
   near(s.angle - angle, Math.PI, .01)
+  const hit = s.lastContact
+  assert.equal(hit.kind, 'tube')
+  const wall = sample(courses[1], hit.s)
+  const centre = wall.p.addScaledVector(wall.up, wall.width / 2)
+  near(centre.distanceTo(hit.point), wall.width / 2)
+  near(centre.sub(hit.point).normalize().dot(hit.normal), 1)
   simulate(race, 15, () => ({ steer: 1 }), () => s.s >= end)
   assert.ok(!s.tunnel && s.grounded && !s.respawns)
   near(s.angle, 0)
@@ -196,7 +211,7 @@ test('Edge risk awards a near miss, falling resets to a checkpoint, Zen contains
 })
 
 test('Long bends do not cause involuntary falls without steering, with or without boost', () => {
-  for (const index of [0, 1, 2]) {
+  for (const index of mainCourses.map(([i]) => i)) {
     for (const boost of [false, true]) {
       const race = createRace(index)
       let excursion = 0
@@ -256,4 +271,97 @@ test('Weaving in and out of the same edge zone only awards one near miss', () =>
   assert.ok(passes >= 2)
   assert.equal(events.filter(t => t === 'near').length, 1)
   assert.equal(race.state.respawns, 0)
+})
+
+test('All six Eclipse routes preserve v0.1.0 finish ticks and scores', () => {
+  for (const [index, cuts, ticks, points] of [
+    [0,0,12630,16375], [0,1,12046,25950], [0,2,10919,26625],
+    [1,0,13862,19125], [2,0,12689,26400], [2,1,11502,27075],
+  ]) {
+    const race = createRace(index)
+    simulate(race, 180, s => race.bot(s.shortcuts.length < cuts), s => s.finished)
+    assert.equal(race.state.shortcuts.length, cuts)
+    assert.equal(Math.round(race.state.time / dt), ticks)
+    assert.equal(race.state.score, points)
+  }
+})
+
+test('Prisma changes the gravity field at three portals and lands on wall, ceiling and floor', () => {
+  const race = createRace(5)
+  const c = courses[5]
+  assert.equal(c.id, 'prisma')
+  assert.equal(c.portals.length, 3)
+  assert.equal(dimensionAt(courses[0], courses[0].length), 0)
+  assert.ok(c.tunnels.every(([a, b]) => b - a > 1400))
+  const changes = [], arrivals = []
+  let previous, dimension = 0
+  const events = simulate(race, 180, () => ({}), s => {
+    near(s.gravity.clone().normalize().dot(s.up), -1)
+    if (s.dimension !== dimension) {
+      assert.equal(s.dimension, dimension + 1)
+      assert.ok(s.s >= c.portals[dimension] && s.s < c.portals[dimension] + 1)
+      changes.push(s.time)
+      dimension = s.dimension
+    }
+    if (s.lastContact && s.lastContact !== previous) {
+      previous = s.lastContact
+      arrivals[s.dimension] ||= previous.normal
+    }
+    return s.finished
+  })
+  assert.equal(events.filter(t => t === 'portal').length, 3)
+  assert.ok(changes[0] > 4.5 && changes[0] < 5.5)
+  assert.ok(Math.abs(arrivals[1].y) < .15)
+  assert.ok(arrivals[2].y < -.85)
+  assert.ok(arrivals[3].y > .85)
+  for (const [i, distance] of c.portals.entries()) {
+    race.teleport(5, distance - .1)
+    assert.equal(race.state.dimension, i)
+    race.step(dt)
+    assert.equal(race.state.dimension, i + 1)
+  }
+})
+
+test('Airborne Prisma takes a free chord and can be steered onto different landing lines', () => {
+  const c = courses[5]
+  const [a, b] = c.gaps[0]
+  const hits = []
+  for (const steer of [-1, 1]) {
+    const race = createRace(5)
+    race.teleport(5, a - .1)
+    race.step(dt)
+    const s = race.state
+    const start = s.s
+    const origin = sample(c, start).p
+    const length = b - a + 19
+    const target = sample(c, start + length).p
+    simulate(race, .42, () => ({ steer }))
+    assert.ok(!s.grounded)
+    const centre = s.pos.clone().addScaledVector(s.right, -s.x).addScaledVector(s.up, -1 - s.height)
+    near(centre.distanceTo(origin.lerp(target, (s.s - start) / length)), 0)
+    assert.ok(centre.distanceTo(sample(c, s.s).p) > .3)
+    simulate(race, 5, () => ({}), s => s.grounded)
+    assert.ok(s.grounded && s.s > b && !s.respawns)
+    hits.push(s.lastContact)
+  }
+  assert.ok(hits[1].x - hits[0].x > 4)
+  assert.ok(hits[0].point.distanceTo(hits[1].point) > 4)
+})
+
+test('High-speed manual hops settle before tunnel entrances without a vertical snap', () => {
+  for (const [index, course] of mainCourses) {
+    for (const [entry] of course.tunnels) {
+      const race = createRace(index)
+      race.teleport(index, entry - 70)
+      race.state.speed = 119
+      const previous = race.state.pos.clone()
+      const events = simulate(race, 2, () => ({ jump: true, boost: true }), s => {
+        assert.ok(previous.distanceTo(s.pos) < 1.5)
+        previous.copy(s.pos)
+        return s.tunnel
+      })
+      assert.ok(events.includes('jump') && events.includes('land'))
+      assert.ok(race.state.tunnel && race.state.grounded)
+    }
+  }
 })

@@ -83,7 +83,7 @@ function decode(data) {
       for (let i = 0; i < bytes.length; i += STRIDE) {
         const time = view.getUint32(i, true) & ~CUT
         if (time <= previous || !Number.isFinite(view.getFloat32(i + 22, true)) ||
-            (view.getUint8(i + 29) & ROUTE) > 4 || !Number.isFinite(
+            (view.getUint8(i + 29) & ROUTE) > 5 || !Number.isFinite(
           view.getFloat32(i + 4, true) + view.getFloat32(i + 8, true) + view.getFloat32(i + 12, true)
         )) {
           view = null
@@ -150,11 +150,13 @@ export function sampleGhost(data, time) {
   }
 }
 
-const targets = [
-  [96, 108, 130],
-  [117, 127, 148],
-  [100, 113, 140],
-]
+// IDs 3 and 4 are connectors. Their times belong to the starting course.
+const targets = {
+  0: [96, 108, 130],
+  1: [117, 127, 148],
+  2: [100, 113, 140],
+  5: [126, 136, 153],
+}
 
 export function medalTimes(index) {
   const [gold, silver, bronze] = targets[index]

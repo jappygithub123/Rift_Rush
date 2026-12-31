@@ -1,6 +1,6 @@
-// Eclipse runs in metres, seconds and radians. All geometry, AI and contacts
+// The simulation runs in metres, seconds and radians. All geometry, AI and contacts
 // read the same distance-indexed spline. Positive x is to the driver's right.
-import { CatmullRomCurve3, Vector3 } from 'three'
+import { CatmullRomCurve3, Matrix4, Quaternion, Vector3 } from 'three'
 
 const PI = Math.PI
 const TAU = 2 * PI
@@ -41,6 +41,19 @@ const dive = [
   [1060,-174],[1010,-141],[963,-179],[947,-240],[965,-209],[1030,-70],[1120,23],[1160,0],
 ]
 
+// A separate volume keeps the city and the Eclipse routes out of each
+// other's draw range. The second half passes over the inbound viaduct.
+const city = [
+  [1190,0,0],[1190,0,-174],[1190,0,-350],[1150,40,-548],[1050,124,-793],
+  [907,205,-1018],[761,295,-1217],[561,324,-1340],[347,253,-1361],[176,157,-1259],
+  [81,37,-1060],[24,-32,-848],[-30,-43,-645],[-128,-33,-443],[-293,-21,-247],
+  [-542,-30,-155],[-787,20,-133],[-990,115,-229],[-1130,224,-415],[-1260,275,-493],
+  [-1410,254,-435],[-1537,165,-242],[-1533,34,8],[-1434,-100,224],[-1240,-236,400],
+  [-1036,-264,411],[-797,-209,363],[-557,-80,315],[-356,49,288],[-197,165,143],
+  [-87,244,-110],[97,294,-236],[258,264,-97],[286,190,166],[298,72,495],
+  [357,-100,861],[575,-181,1173],[789,-195,1150],[978,-105,901],[1190,0,316],
+].map(([x, y, z]) => new Vector3(x + 8400, y, z))
+
 function knots(profile) {
   const points = [], markers = []
   profile.forEach(([radius, elevation], i) => {
@@ -76,7 +89,8 @@ function build(id, name, color, width, path, layout) {
   const spans = ranges => ranges.map(([a, b]) => [distance(a), distance(b)])
   const course = {
     id, name, color, width, length,
-    checkpoints: markers ? (id === 'dive' ? [5.4,9.6,15,20,24.5,30,35] : [5,10,15,20,25,30,35]).map(distance) : [],
+    checkpoints: markers ? (layout.checkpoints || [5,10,15,20,25,30,35]).map(distance) : [],
+    portals: (layout.portals || []).map(distance),
     gaps: markers ? spans(layout.gaps) : layout.gaps,
     tunnels: markers ? spans(layout.tunnels) : [],
     boosts: markers ? spans(layout.boosts) : layout.boosts,
@@ -136,11 +150,6 @@ function build(id, name, color, width, path, layout) {
     return { p, forward, right, up, width, gap: inside(course.gaps, s),
       tunnel: inside(course.tunnels, s), boost: inside(course.boosts, s) }
   }
-  // The flying centreline crosses the empty span along the chord. The
-  // vertical impulse and the player's transverse motion are integrated below.
-  course.flights = course.gaps.map(([start, end]) => ({
-    start, end, a: course.frame(start).p, b: course.frame(end).p,
-  }))
   if (layout.gate) course.gate = { ...layout.gate, s: distance(layout.gate.sector), height: 4.65, radius: 2.8 }
   if (layout.exit) course.rejoin = distance(layout.exit)
   return course
@@ -159,6 +168,7 @@ export const courses = [
     tunnels: [[2.3,9],[18,25],[30,36.5]], twists: [[3,8,2*TAU],[19,24,-2*TAU],[25.5,27,TAU],[31,36,TAU]],
   }),
   build('dive', 'Dive', 0xff863b, 18, knots(dive), {
+    checkpoints: [5.4,9.6,15,20,24.5,30,35],
     gaps: [[2,3.06],[3.6,3.98],[4.4,4.87],[10,10.87],[11.3,11.82],[15.75,16.4],[20.7,21.58],[22,22.64],
       [26.2,26.83],[27.5,28.05],[28.6,29.15],[34,34.45],[35.1,35.63],[38.45,39.12]],
     boosts: [[.8,1.03],[6.3,6.52],[9,9.25],[13.7,14],[18.5,18.8],[24.1,24.31],[30.4,30.75],[32.6,32.87],[37.4,37.66]],
@@ -186,6 +196,26 @@ function link(id, name, color, from, to, upsideDown) {
 courses.push(link('needle', 'Nadelöhr', 0xc3ff47, 0, 2, false))
 courses.push(link('flip', 'Flip', 0xff47cf, 2, 0, true))
 
+courses.push(build('prisma', 'Prisma', 0x44ffcd, 24,
+  { points: city, markers: Array.from({ length: city.length + 1 }, (_, i) => i) }, {
+    portals: [2,15,32],
+    checkpoints: [5,10,14.25,19,24,28,31.25,36],
+    tunnels: [[4.25,11.15],[17.55,24.25],[33.9,38.2]],
+    gaps: [[2.24,2.95],[12.35,12.85],[15.2,15.91],[26.15,26.75],[32.18,33.05]],
+    boosts: [[.82,1.08],[3.57,3.8],[6.2,6.45],[9.15,9.42],[13.46,13.71],
+      [16.73,16.98],[20.35,20.67],[23.15,23.32],[25.18,25.39],[27.83,28.08],[30.1,30.37],
+      [33.53,33.7],[35.21,35.42],[37.25,37.42],[39.18,39.38]],
+    // Each gate turns the next landing surface. The two complete barrel
+    // rolls inside the transit tubes leave their exit alignment intact.
+    twists: [[2.24,2.95,PI/2],[5,10,TAU],[15.2,15.91,PI/2],[18,23,-TAU],[32.18,33.05,PI]],
+  }))
+
+export function dimensionAt(course, s) {
+  let index = 0
+  while (index < course.portals.length && s >= course.portals[index]) index++
+  return index
+}
+
 const RADIUS = 1
 const GRAVITY = 32
 const JUMP_SPEED = 15.5
@@ -204,14 +234,53 @@ function progressOf(index, distance) {
 export function createRace(index = 0, mode = 'time') {
   const zen = mode === 'zen'
   const state = {
-    index, s: 0, progress: 0, speed: 0, boost: 1, boosting: false, pos: new Vector3(),
+    index, s: 0, dimension: 0, progress: 0, speed: 0, boost: 1, boosting: false, pos: new Vector3(),
     forward: new Vector3(), up: new Vector3(), right: new Vector3(),
+    gravity: new Vector3(), lastContact: null,
     grounded: true, tunnel: false, time: 0, combo: 1, score: 0, checkpoint: 0,
     splits: [], respawns: 0, finished: false, event: '', eventType: '', eventId: 0,
     x: 0, height: 0, angle: 0, inverted: false, shortcuts: [], lateralSpeed: 0,
   }
   let frame, vy, gravity, falling, wallTime, wallDirection, jumpHeld, padTime, lastPad, nearReady
-  let safe, rampFlight, nextNear
+  let safe, rampFlight, nextNear, flight
+  const basis = new Matrix4(), back = new Vector3()
+  const turn = new Quaternion(), capture = new Quaternion()
+  function rotation(f, q = new Quaternion()) {
+    return q.setFromRotationMatrix(basis.makeBasis(f.right, f.up, back.copy(f.forward).negate()))
+  }
+
+  // At take-off aim down a world-space chord toward a separate landing
+  // frame. The forward impulse, air steering and vertical impulse remain
+  // independent. A midpoint fixes the winding of the 180° gravity flips.
+  function release(duration, distance) {
+    const c = courses[state.index]
+    const start = sample(c, state.s)
+    const middle = sample(c, state.s + distance * .5)
+    const target = sample(c, state.s + distance)
+    const nextGap = c.gaps.find(([a]) => a > state.s)
+    flight = {
+      // Keep a short touchdown zone before a second, closely spaced ramp.
+      landingLimit: nextGap ? nextGap[0] - 12 : Infinity,
+      age: 0, duration, centre: start.p,
+      direction: target.p.sub(start.p).divideScalar(distance),
+      entry: rotation(start), via: rotation(middle), exit: rotation(target),
+    }
+  }
+
+  function fly() {
+    // Capture eases in near touchdown so an early boost or a banked landing
+    // doesn't cause a sudden change in heading, position or surface normal.
+    const u = clamp(flight.age / flight.duration, 0, 1)
+    const t = smooth(u) * 2
+    const weight = smooth((u - .55) / .45)
+    if (t <= 1) turn.slerpQuaternions(flight.entry, flight.via, t)
+    else turn.slerpQuaternions(flight.via, flight.exit, t - 1)
+    if (weight > 0) turn.slerp(rotation(frame, capture), weight)
+    state.pos.copy(flight.centre).lerp(frame.p, weight)
+    state.forward.set(0, 0, -1).applyQuaternion(turn)
+    state.up.set(0, 1, 0).applyQuaternion(turn)
+    state.right.set(1, 0, 0).applyQuaternion(turn)
+  }
   function notify(type, text, points = 0) {
     state.eventType = type
     state.event = text
@@ -223,12 +292,9 @@ export function createRace(index = 0, mode = 'time') {
   function pose() {
     const { p, up, forward, right, width, tunnel } = frame
     state.tunnel = tunnel
+    state.dimension = dimensionAt(courses[state.index], state.s)
     state.forward.copy(forward)
     state.pos.copy(p)
-    if (frame.gap) {
-      const span = courses[state.index].flights.find(({start, end}) => state.s >= start && state.s < end)
-      state.pos.lerpVectors(span.a, span.b, (state.s - span.start) / (span.end - span.start))
-    }
     if (tunnel) {
       // Sweeping across the diameter brings the rider onto the opposite
       // wall. Roll the camera smoothly even as the centreline is crossed.
@@ -236,15 +302,21 @@ export function createRace(index = 0, mode = 'time') {
       const angle = state.angle + wallDirection * PI * turn
       state.up.copy(up).applyAxisAngle(forward, -angle)
       state.right.copy(right).applyAxisAngle(forward, -angle)
-      const radial = (width / 2 - RADIUS) * Math.cos(turn * PI)
+      const radial = (width / 2 - RADIUS) * (1 - 2 * turn)
       state.pos.addScaledVector(up, width / 2 - Math.cos(state.angle) * radial)
         .addScaledVector(right, Math.sin(state.angle) * radial)
     } else {
       const sign = state.inverted ? -1 : 1
-      state.up.copy(up).multiplyScalar(sign)
-      state.right.copy(right).multiplyScalar(sign)
+      if (flight) fly()
+      else {
+        state.up.copy(up)
+        state.right.copy(right)
+      }
+      state.up.multiplyScalar(sign)
+      state.right.multiplyScalar(sign)
       state.pos.addScaledVector(state.right, state.x).addScaledVector(state.up, RADIUS + state.height)
     }
+    state.gravity.copy(state.up).multiplyScalar(-gravity)
     state.progress = clamp(progressOf(state.index, state.s), 0, 1)
   }
 
@@ -260,6 +332,7 @@ export function createRace(index = 0, mode = 'time') {
     state.angle = state.x = state.lateralSpeed = state.height = 0
     state.grounded = true
     state.finished = state.boosting = false
+    state.lastContact = flight = null
     vy = padTime = wallTime = falling = 0
     wallDirection = 1
     jumpHeld = false
@@ -298,8 +371,40 @@ export function createRace(index = 0, mode = 'time') {
     gravity = Math.min(GRAVITY, 42 / duration)
     vy = .5 * gravity * duration - state.height / duration
     state.grounded = false
+    release(duration, Math.max(1, distance + 19))
+  }
+  function touchDown(dt, course, side) {
+    // Solve the final ballistic interval backwards, then intersect the
+    // swept sphere with the actual banked, possibly inverted landing deck.
+    const normalSpeed = Math.sqrt(Math.max(0, vy * vy + 2 * gravity * state.height))
+    const after = clamp((-vy - normalSpeed) / gravity, 0, dt)
+    const s = state.s - state.speed * after
+    const x = state.x - state.lateralSpeed * after
+    const surface = sample(course, s)
+    if (surface.gap || Math.abs(x) >= surface.width / 2) return
+    state.lastContact = {
+      kind: 'deck', s, x, index: state.index, time: state.time - after, normalSpeed,
+      normal: surface.up.multiplyScalar(side),
+      point: surface.p.addScaledVector(surface.right, side * x),
+    }
+    land()
+  }
+  function crossTube(course) {
+    const after = wallTime - .94
+    const s = state.s - state.speed * after
+    const surface = sample(course, s)
+    const radius = surface.width / 2
+    state.angle += wallDirection * PI
+    const angle = state.angle - state.lateralSpeed * after / (radius - RADIUS)
+    const normal = surface.up.clone().applyAxisAngle(surface.forward, -angle)
+    state.lastContact = {
+      kind: 'tube', s, angle, index: state.index, time: state.time - after, normalSpeed: 0,
+      normal, point: surface.p.addScaledVector(surface.up, radius).addScaledVector(normal, -radius),
+    }
+    land()
   }
   function land() {
+    flight = null
     state.height = vy = wallTime = 0
     state.grounded = true
     gravity = GRAVITY
@@ -339,12 +444,22 @@ export function createRace(index = 0, mode = 'time') {
     state.boost = clamp(state.boost + dt * (active ? -.32 : .058), 0, 1)
     const shortcut = c.from !== undefined
     const target = (c.id === 'needle' ? 113 : shortcut ? 89 : 64) + (active ? 25 : 0) + (padTime > 0 ? 16 : 0)
+    const speedScale = c.id === 'prisma' ? 1.125 : 1
     padTime -= dt
     const traction = state.grounded ? 1 : .24
-    const accel = (target - state.speed) * (target > state.speed ? 1.72 : .85) * traction
-    state.speed = clamp(state.speed + dt * (accel - frame.forward.y * 13), 0, shortcut ? 130 : 106)
+    const cruise = target * speedScale
+    const accel = (cruise - state.speed) * (cruise > state.speed ? 1.72 : .85) * traction
+    // Prisma leaves the magnetic guide between platforms. Eclipse keeps
+    // its original speed and steering response for recorded time trials.
+    const free = flight && c.id === 'prisma'
+    const slope = free ? flight.direction.y : frame.forward.y
+    state.speed = clamp(state.speed + dt * (accel - slope * 13), 0, shortcut ? 130 : 106 * speedScale)
     const ds = state.speed * dt
     state.s = Math.min(prev + ds, c.length)
+    if (flight) {
+      flight.centre.addScaledVector(flight.direction, ds)
+      flight.age += dt
+    }
     const next = sample(c, state.s)
     const side = state.inverted ? -1 : 1
     // Transverse projection of the bend, minus magnetic grip compensation.
@@ -353,7 +468,7 @@ export function createRace(index = 0, mode = 'time') {
     // curves. It yields to steering and never corrects the airborne line.
     const alignment = c.id === 'orbit' ? .61 : .28
     const assist = state.grounded ? alignment * state.x * Math.max(0, 1 - Math.abs(steer) * 16) : 0
-    const sideForce = frame.tunnel ? 0 : clamp(outward * .24, -10, 10) - assist
+    const sideForce = frame.tunnel || free ? 0 : clamp(outward * .24, -10, 10) - assist
     const friction = state.grounded ? 6.8 : 3.2
     state.lateralSpeed += dt * ((steer * (frame.tunnel ? 125 : 94) + sideForce) * traction
       - state.lateralSpeed * friction)
@@ -362,6 +477,7 @@ export function createRace(index = 0, mode = 'time') {
       const end = c.tunnels.find(([a, b]) => a <= state.s && state.s < b)[1]
       const remaining = end - state.s
       if (!frame.tunnel) {
+        flight = null
         state.angle = Math.asin(clamp(state.x / (c.width / 2 - RADIUS), -1, 1))
         state.grounded = true
         state.height = vy = 0
@@ -376,11 +492,8 @@ export function createRace(index = 0, mode = 'time') {
       }
       if (wallTime) {
         wallTime += dt
-        state.height = (c.width / 2 - RADIUS) * (1 - Math.abs(Math.cos(smooth(wallTime / .94) * PI)))
-        if (wallTime >= .94) {
-          state.angle += wallDirection * PI
-          land()
-        }
+        state.height = (c.width / 2 - RADIUS) * (1 - Math.abs(1 - 2 * smooth(wallTime / .94)))
+        if (wallTime >= .94) crossTube(c)
       }
       // The exit field is a funnel. Approaching at the right angle rewards
       // the driver, but a full ceiling ride never causes an abrupt flip.
@@ -397,7 +510,12 @@ export function createRace(index = 0, mode = 'time') {
       const entry = c.tunnels.find(([a]) => a > state.s && a < state.s + 65)
       if (entry) state.x *= 1 - Math.min(1, 2 * ds / (entry[0] - state.s + ds))
       if (jump && state.grounded && !entry) {
-        vy = JUMP_SPEED
+        // A hop at top speed just before a tube must settle before its lip.
+        const inlet = c.tunnels.find(([a]) => a > state.s)
+        const clearance = inlet ? (inlet[0] - state.s - 2) / (106 * speedScale) : Infinity
+        vy = Math.min(JUMP_SPEED, gravity * clearance / 2)
+        // Short hops stay within the deck's magnetic field. A ramp or
+        // portal exits it and starts an independent flight.
         state.grounded = false
         notify('jump', 'Sprung')
       }
@@ -408,9 +526,18 @@ export function createRace(index = 0, mode = 'time') {
         }
       }
       if (!state.grounded) {
+        // A late boost can otherwise carry the sphere entirely over a short
+        // island. Increase magnetic pull only if this trajectory would miss.
+        if (flight && flight.landingLimit < Infinity) {
+          const left = (flight.landingLimit - state.s) / state.speed
+          if (left > .1 && left < flight.duration - flight.age) {
+            gravity = 2 * (state.height + vy * left) / (left * left)
+            flight.duration = flight.age + left
+          }
+        }
         state.height += dt * (vy - gravity * dt * .5)
         vy -= gravity * dt
-        if (state.height <= 0 && !next.gap && Math.abs(state.x) < c.width / 2) land()
+        if (state.height <= 0 && !next.gap) touchDown(dt, c, side)
       }
       const margin = c.width / 2 - Math.abs(state.x)
       if (zen && margin < 1) {
@@ -442,6 +569,9 @@ export function createRace(index = 0, mode = 'time') {
       state.checkpoint++
       state.splits.push(state.time)
       notify('checkpoint', 'Checkpoint ' + state.checkpoint)
+    }
+    if (!falling && c.portals.some(s => crossed(prev, state.s, s))) {
+      notify('portal', ['Wandfahrt', 'Deckenfahrt', 'Rückkehr'][state.dimension])
     }
     const gate = c.gate
     if (gate && crossed(prev, state.s, gate.s) &&

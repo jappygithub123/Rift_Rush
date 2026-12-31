@@ -22,6 +22,12 @@ async function files(dir) {
 
 const names=await files(build)
 assert.ok(names.includes('index.html')&&names.includes('THIRD_PARTY_NOTICES.txt'))
+for(const song of ['photon','solar','amethyst','horizon','eclipse']){
+  const asset=names.find(file=>file.startsWith('assets/'+song+'-')&&file.endsWith('.mp3'))
+  assert.ok(asset,'Fehlender Soundtrack '+song)
+  const source=await readFile(join(root,'arcade/rift-rush/src/sound',song+'.mp3'))
+  assert.ok(source.equals(await readFile(join(build,asset))),'Abweichender Track '+song)
+}
 assert.deepEqual(await files(snapshot),names,'Abweichende Dateien im Release')
 for(const name of names) {
   const actual=await readFile(join(snapshot,name))

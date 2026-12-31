@@ -1,4 +1,4 @@
-# Eclipse spielen
+# Rift Rush spielen
 
 Jede Strecke ist eine Runde. Die Kugel startet automatisch und bleibt magnetisch auf der Oberfläche, solange die Landung innerhalb der Fahrbahn liegt. Eine ruhige Fahrt ohne Lenken erreicht das Ziel. Die schnelle Linie erfordert präzise Richtungswechsel. Mintfarbene Pfeile beschleunigen die Kugel nur, wenn sie das markierte Feld trifft. Auf den Hauptstrecken liegen die späteren Felder abwechselnd links und rechts.
 
@@ -6,9 +6,12 @@ Jede Strecke ist eine Runde. Die Kugel startet automatisch und bleibt magnetisch
 
 | Strecke | Länge | Gold | Silber | Bronze | Besonderheit |
 | --- | ---: | ---: | ---: | ---: | --- |
+| Prisma | 10,62 km | 126 s | 136 s | 153 s | Drei Dimensionsportale, drei 360°-Tunnel und fünf Rampensprünge |
 | Orbit | 7,80 km | 96 s | 108 s | 130 s | Weite Kurven, sechs Sprünge, Einstieg ins Nadelöhr |
 | Helix | 8,55 km | 117 s | 127 s | 148 s | Drei 360°-Tunnel, Wandwechsel, Doppellooping |
 | Dive | 8,33 km | 100 s | 113 s | 140 s | Vierzehn Lücken und starke Gefälle, Einstieg in Flip |
+
+**Prisma** startet in der Neonstadt. Nach rund 350 m öffnet das erste Tor den Weg nach Solar Rift. Im Flug dreht sich die Schwerkraft um 90° zur Wand. Nach 3,51 km führt das zweite Tor in die Kristallwelt Amethyst und an die Decke. Nach 7,68 km bringt dich eine halbe Drehung nach Neon Abyss zurück. Im Training kommst du über Start, Checkpoint 3 und Checkpoint 7 direkt vor die jeweiligen Tore. Lenke aus Sicht der Kugel. Die Kamera dreht mit.
 
 Die Medaille richtet sich immer nach der gewählten Startstrecke. Die erste Medaille dort schaltet die goldene Leuchtspur frei. Alle neun Kugelmaterialien sind von Beginn an spielbar und verändern die Physik nicht.
 

@@ -1,4 +1,14 @@
-import musicURL from './sound/eclipse.mp3?url'
+// Only the selected track is streamed. Vite resolves the same URLs as data
+// URIs when creating a self-contained offline build.
+const urls = import.meta.glob('./sound/*.mp3', { eager:true, query:'?url', import:'default' })
+export const soundtrack = [
+  ['photon', 'Photon Drift'], ['solar', 'Solar Flare'], ['amethyst', 'Amethyst'],
+  ['horizon', 'Event Horizon'], ['eclipse', 'Eclipse']
+].map(([id,title]) => ({id, title, url:urls['./sound/'+id+'.mp3']}))
+
+export function trackFor(route, selection) {
+  return soundtrack.find(song=>song.id===selection) ?? soundtrack[route===5?0:4]
+}
 
 const clamp = (x, min = 0, max = 1) => Math.min(max, Math.max(min, x))
 
@@ -57,14 +67,12 @@ function makeGraph(ctx) {
   const music = gain(ctx, limiter)
 
   // Stream the soundtrack instead of keeping a whole decoded track in memory.
-  const player = new Audio(musicURL)
-  player.loop = true
+  const player = new Audio()
   player.preload = 'none'
   const analyser = ctx.createAnalyser()
   analyser.fftSize = 2048
   analyser.smoothingTimeConstant = 0.18
-  // The MP3 ends mid-wave. Fade across the seam on the audio clock so
-  // playback stays click-free even when drawing frames takes longer.
+  // Fade on the audio clock so the seam stays soft on a slow frame.
   const seamNode = gain(ctx, analyser, 1)
   const seam = seamNode.gain
   const source = ctx.createMediaElementSource(player)
@@ -179,7 +187,7 @@ function makeGraph(ctx) {
   return { ctx, fx, music, player, bassAttack, sweep, move, coast }
 }
 
-export function createAudio() {
+export function createAudio(onTrack) {
   let graph
   let running = false
   let beat = 0
@@ -187,6 +195,23 @@ export function createAudio() {
   let musicLevel = 0.55
   let previous
   let stopMusic, sleep
+  let current, mix = true
+
+  function choose(song, automatic) {
+    if (!graph) return
+    mix = automatic
+    graph.player.loop = !mix
+    if (song !== current) {
+      graph.player.src = song.url
+      current = song
+      onTrack?.(song)
+    }
+    if (running && musicLevel > 0) graph.player.play().catch(() => {})
+  }
+
+  function next() {
+    if (graph && running) choose(soundtrack[(soundtrack.indexOf(current)+1)%soundtrack.length],mix)
+  }
 
   function unlock() {
     const Context = window.AudioContext || window.webkitAudioContext
@@ -196,6 +221,7 @@ export function createAudio() {
       try {
         context = new Context({ latencyHint: 'interactive' })
         graph = makeGraph(context)
+        graph.player.addEventListener('ended', () => { if (mix) next() })
       } catch {
         context?.close().catch(() => {})
         return
@@ -211,15 +237,17 @@ export function createAudio() {
     const now = graph.ctx.currentTime
     graph.fx.gain.setTargetAtTime(effectsLevel, now, 0.025)
     graph.music.gain.setTargetAtTime(musicLevel, now, 0.06)
-    if (musicLevel > 0 && graph.player.paused) graph.player.play().catch(() => {})
+    if (musicLevel > 0 && graph.player.paused && current) graph.player.play().catch(() => {})
+    else if (!musicLevel) graph.player.pause()
   }
 
-  function resume() {
+  function resume(song, automatic = true) {
     clearTimeout(stopMusic)
     clearTimeout(sleep)
     unlock()
     running = true
     previous = null
+    if (song) choose(song, automatic)
     setVolume(effectsLevel, musicLevel)
   }
 
@@ -264,7 +292,11 @@ export function createAudio() {
         sweep('triangle', 57, 284, 0.42, 0.35)
         sweep('noise', 180, 4000, 0.56, 0.88)
       }
-      if (event === 'near') {
+      if (state.dimension > previous.dimension && state.respawns === previous.respawns) {
+        sweep('noise', 270, 4600, .66, .72, -.85, .85)
+        sweep('sine', 150, 42, .83, .4)
+        sweep('noise', 2600, 180, 1.15, .41, .85, -.85)
+      } else if (event === 'near') {
         sweep('noise', 3600, 370, 0.32, 0.95, pan, -pan)
       } else if (event === 'shortcut') {
         sweep('noise', 1400, 80, 0.7, 0.9, pan, -pan)
@@ -280,8 +312,8 @@ export function createAudio() {
       if (state.checkpoint > previous.checkpoint) sweep('sine', 880, 1710, 0.18, 0.12)
     }
     const { eventId, grounded, boosting, tunnel, time, checkpoint, respawns, s } = state
-    previous = { eventId, grounded, boosting, tunnel, time, checkpoint, respawns, s }
+    previous = { eventId, grounded, boosting, tunnel, time, checkpoint, respawns, s, dimension:state.dimension }
   }
 
-  return { unlock, resume, pause, update, setVolume, getBeat: () => beat }
+  return { resume, pause, next, update, setVolume, getBeat: () => beat }
 }

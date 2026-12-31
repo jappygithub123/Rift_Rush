@@ -1,14 +1,15 @@
+import { routes, dimensions, dimensionColors } from './worlds.js'
 import './style.css'
 import { Vector3 } from 'three'
-import { createRace, courses } from './race.js'
+import { createRace, courses, dimensionAt } from './race.js'
 import { createView, cameras } from './view.js'
-import { createAudio } from './audio.js'
+import { createAudio, soundtrack, trackFor } from './audio.js'
 import { createRecorder, getRecord, saveRun, sampleGhost } from './records.js'
 import { clock, home, hud, panel, preview, finish } from './ui.js'
 
 const el = id => document.getElementById(id)
 const canvas=el('scene'),ui=el('ui'), modal=el('modal')
-const defaults = {camera:0, quality:'auto', skin:0, trail:'auto', music:.47, sfx:.68,
+const defaults = {camera:0, quality:'auto', skin:0, trail:'auto', music:.47, sfx:.68, song:'mix', route:5,
   muted:false, sensitivity:1, comfort:matchMedia('(prefers-reduced-motion: reduce)').matches}
 const prefKey='rift-rush.eclipse.preferences.v1'
 const settings={...defaults}
@@ -23,9 +24,23 @@ if(!Number.isInteger(settings.camera)||!cameras[settings.camera]) settings.camer
 if(!['auto','low','high'].includes(settings.quality))settings.quality='auto'
 if(![.75,1,1.25].includes(settings.sensitivity))settings.sensitivity=1
 if(!['auto','off','#94f6ff','#e143ff','#ffe982'].includes(settings.trail))settings.trail='auto'
-const opts={settings,route:0,mode:'time',view:'menu',angle:0,tilt:.82,
+if(!routes.includes(settings.route))settings.route=5
+if(!soundtrack.some(t=>t.id===settings.song))settings.song='mix'
+const opts={settings,route:settings.route,mode:'time',view:'menu',angle:0,tilt:.82,
   bot:false,modified:false,free:false,slow:false,collision:false,replay:false,opponents:[]}
-const sound=createAudio()
+let musicUntil=0
+const sound=createAudio(song=>{
+  if(settings.song==='mix')opts.mixTrack=song
+  const label=el('nowPlaying')
+  if(!label||settings.muted||!settings.music)return
+  label.querySelector('span').textContent=song.title
+  label.hidden=false
+  musicUntil=time+3.4
+})
+function playSelected() {
+  const mix=settings.song==='mix'
+  sound.resume(mix&&opts.mixTrack || trackFor(opts.route,settings.song),mix)
+}
 function preferences() {
   sound.setVolume(settings.muted?0:settings.sfx,settings.muted?0:settings.music)
   try { localStorage.setItem(prefKey,JSON.stringify(settings)) } catch {}
@@ -41,7 +56,9 @@ const fixed=1/120
 let race=createRace(), paused=false, dialog='', recorder, data, rival, replayTime=0
 let accumulator=0, noticeUntil=0, event=0, resultHTML='', dragging, practiceStart=0, jumpQueued=false
 let stats=false,gamepadPause=false,confirmHeld=false,lastFrame=performance.now(),time=0
-function accent(index) { document.documentElement.style.setProperty('--route','#'+courses[index].color.toString(16).padStart(6,'0')) }
+function accent(index,dimension=0) {
+  document.documentElement.style.setProperty('--route',index===5?dimensionColors[dimension]:'#'+courses[index].color.toString(16).padStart(6,'0'))
+}
 function clearInput() { keys.clear(); pointers.clear(); dragging=null; jumpQueued=false }
 function closeDialog() {
   if(modal.open) modal.close()
@@ -97,7 +114,7 @@ function start(restart=false) {
   paused=false
   ui.dataset.view='race'
   ui.innerHTML=hud(opts)
-  sound.resume()
+  playSelected()
   lastFrame=performance.now()
   updateHUD(race.state)
   notice(opts.mode==='zen'?'Los!':courses[opts.route].name+'  /  '+(opts.mode==='practice'?'Training':'Los!'),1.3)
@@ -116,6 +133,12 @@ function resume() {
   sound.resume()
 }
 function back() {
+  if(dialog==='radio'){
+    sound.pause()
+    if(paused)openDialog('pause')
+    else menu()
+    return
+  }
   if(dialog==='finish') menu()
   else if(dialog==='pause') resume()
   else if(dialog && paused) openDialog('pause')
@@ -152,7 +175,17 @@ function act(action,value) {
       preferences()
       ui.innerHTML=home(opts); break
     case 'fullscreen':toggleFull();break
-    case 'settings':case 'mode':case 'section':case 'help':case 'log':openDialog(action);break
+    case 'settings':case 'mode':case 'section':case 'help':case 'log':case 'radio':openDialog(action);break
+    case 'song':
+      opts.mixTrack=null
+      settings.song=value
+      settings.muted=false
+      if(!settings.music)settings.music=defaults.music
+      preferences()
+      playSelected()
+      modal.innerHTML=panel('radio',opts)
+      modal.querySelector('.active').focus({preventScroll:true})
+      break
     case 'select-mode':
       opts.mode=value
       closeDialog()
@@ -162,7 +195,8 @@ function act(action,value) {
     case 'train':practiceStart=Number(value);start(true);break
     case 'map':case 'garage':showPreview(action);break
     case 'route':
-      opts.route=Number(value)
+      if((opts.route===5)!==(Number(value)===5))opts.mixTrack=null
+      opts.route=settings.route=Number(value)
       if(!getRecord(opts.route)?.data && opts.mode==='ghost') opts.mode='time'
       if(!getRecord(opts.route)?.medal && settings.trail==='#ffe982') settings.trail='auto'
       race=createRace(opts.route)
@@ -208,7 +242,7 @@ function toggleDebug(key) {
   else if(key==='KeyV') opts.collision=!opts.collision
   else if(key==='KeyG') opts.free=!opts.free
   else if(key==='KeyT') opts.slow=!opts.slow
-  else if(/^Digit[0-7]$/.test(key)) race.teleport(opts.route,[0,...courses[opts.route].checkpoints][+key[5]])
+  else if(/^Digit[0-8]$/.test(key) && +key[5]<=courses[opts.route].checkpoints.length) race.teleport(opts.route,[0,...courses[opts.route].checkpoints][+key[5]])
   else return
   opts.modified=true
 }
@@ -225,6 +259,7 @@ addEventListener('keydown',e=>{
   if(k==='Escape'){ e.preventDefault();back() }
   else if(k==='KeyF')toggleFull()
   else if(k==='KeyR'&&opts.view==='race')start(true)
+  else if(k==='KeyM'&&opts.view==='race'&&!opts.replay) sound.next()
   else if(k==='KeyC'&&opts.view==='race') {
     settings.camera=(settings.camera+1)%cameras.length
     preferences();notice(cameras[settings.camera])
@@ -234,7 +269,9 @@ addEventListener('keydown',e=>{
 })
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>{clearInput();pause()})
-document.addEventListener('visibilitychange',()=>{ if(document.hidden){clearInput();pause()} })
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){clearInput();pause();if(dialog==='radio')sound.pause()}
+})
 document.addEventListener('pointerdown',e=>{
   const control=e.target.closest('.control')
   if(control){
@@ -281,6 +318,10 @@ function rank(s) {
   return 1+opts.opponents.filter(o=>o.state.finished||o.state.progress>s.progress).length
 }
 function racingLine(s) {
+  if(s.index===5) {
+    const distance=courses[5].portals[s.dimension]-s.s
+    return distance<175?'Portal '+(s.dimension+1)+'  ·  '+Math.ceil(distance)+' m':''
+  }
   const gate=courses[s.index].gate
   if(!gate || opts.replay || opts.mode==='zen')return ''
   const remaining=gate.s-s.s
@@ -293,7 +334,9 @@ function racingLine(s) {
   return direction+target.name+'  ·  '+(jump?'Jetzt springen':Math.round(remaining)+' m')
 }
 function updateHUD(s) {
-  accent(s.index)
+  accent(s.index,s.dimension)
+  el('dimension').textContent=s.index===5?dimensions[s.dimension]:''
+  if(time>musicUntil)el('nowPlaying').hidden=true
   const zen=opts.mode==='zen'
   el('routeName').textContent=(opts.replay?'Replay  /  ':'')+courses[s.index].name
   el('timer').textContent=clock(s.time)
@@ -310,7 +353,7 @@ function updateHUD(s) {
   }
   const guide=racingLine(s)
   if(guide||time>noticeUntil)el('notice').textContent=guide
-  el('notice').style.color=guide?'#'+courses[courses[s.index].gate.index].color.toString(16):''
+  el('notice').style.color=guide?(s.index===5?dimensionColors[s.dimension+1]:'#'+courses[courses[s.index].gate.index].color.toString(16)):''
 }
 function finishRun(s) {
   paused=true
@@ -331,7 +374,7 @@ function replayFrame(dt) {
   const pose=sampleGhost(data,replayTime)
   if(!pose){stopReplay();return race.state}
   return {...race.state,...pose,time:replayTime,right:new Vector3().crossVectors(pose.forward,pose.up),
-    lateralSpeed:0,tunnel:false}
+    lateralSpeed:0,tunnel:courses[pose.index].frame(pose.s).tunnel,dimension:dimensionAt(courses[pose.index],pose.s)}
 }
 function advance(dt,controls) {
   accumulator+=dt*(opts.slow?.25:1)
@@ -377,7 +420,7 @@ ${d.calls} Draw Calls  ${d.triangles} Dreiecke
 ${courses[s.index].name}  s ${s.s.toFixed(1)}  x ${s.x.toFixed(2)}  h ${s.height.toFixed(2)}
 ${s.grounded?'Kontakt':'Flug'}  ${s.tunnel?'Tunnel':''}  ${opts.bot?'Bot aktiv':''}
 B Bot · T Zeitlupe · V Kollision
-G Orbitkamera · 0–7 Checkpoint`
+G Orbitkamera · 0–${courses[opts.route].checkpoints.length} Checkpoint`
   requestAnimationFrame(animate)
 }
 canvas.addEventListener('webglcontextlost',e=>{

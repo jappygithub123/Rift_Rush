@@ -39,8 +39,12 @@ export async function makePreview(sourceDir) {
     id:gameID,shortTitle:'Rift Rush',subtitle:'Zero Gravity',version,
     releaseOrder:10+Math.max(...active.games.map(g=>g.releaseOrder)),releaseLabel:date,
     genre:'Racing',tags:['Neu','Arcade','3D'],status:'ALPHA',accent:'#cdff36',
-    description:'Rase mit deiner Kugel durch Eclipse. Wechsle im Tunnel die Schwerkraft und kombiniere zwei riskante Abkürzungen.',
-    history:[{version,date,title:'Eclipse',changes:['Drei Strecken und zwei Abkürzungen','Zeitfahren, Training, Ghost Race, Zen und Arcade Race'],cue:'Kugel bereit. Schwerkraft optional.'},...(previous?.history||[])]
+    description:'Rase in Neon Abyss durch drei Dimensionsportale. Spring an die Wand, lande kopfüber und jage auf vier Strecken in zwei Welten deine Bestzeit.',
+    history:[{version,date,title:'Neon Abyss',changes:[
+      'Prisma mit drei Dimensionswechseln, 360°-Tunneln und 12,5 % mehr Grundtempo.',
+      'Vier neue Tracks und das Original aus Eclipse. Mit M wechselst du die Musik.',
+      'Orbit, Helix und Dive bleiben mit ihren bisherigen Rekorden spielbar.'
+    ],cue:'Das nächste Portal bringt dich an die Wand.'},...(previous?.history||[])]
   }
   const next=previous?.version===version?active:{...active,games:[entry,...active.games.filter(g=>g.id!==gameID)]}
   const exclude=new Set(['.git','node_modules','.env','.DS_Store'])
@@ -52,6 +56,13 @@ export async function makePreview(sourceDir) {
   await writeFile(path.join(out,'game-history.json'),str+'\n')
   await writeFile(path.join(out,'game-history.js'),'window.MegaChipGameHistory = '+str+';\n')
   if(!previous)await writeFile(path.join(out,'library-upgrade.js'),library.replace(marker,marker+'\n    '+registration+','))
+  for(const name of ['library-upgrade.js','klipp-upgrade.js']) {
+    const file=path.join(out,name)
+    const code=await read(file)
+    const changed=code.replace(/for \(let route = 0; route < 3; route\+\+\) \{(?=\s+try \{\s+const value = JSON.parse\(localStorage.getItem\('rift-rush\.eclipse)/,
+      'for (const route of [0, 1, 2, 5]) {')
+    if(changed!==code)await writeFile(file,changed)
+  }
   const arcade=await read(path.join(source,'arcade.html'))
   const scripts=/(assets\/(?:game-history|library-upgrade|klipp-upgrade)\.js\?v=)[^"]+/g
   assert.equal(arcade.match(scripts)?.length,3)

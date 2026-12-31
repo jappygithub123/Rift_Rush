@@ -18,6 +18,18 @@ try {
     p.on('console',m=>{ if(m.type()==='error')errors.push(m.text()) })
     p.on('response',r=>{if(r.status()>=400)errors.push([r.status(),r.url()])})
     p.on('request',r=>{if(!r.url().startsWith(url)&&r.url().startsWith('http'))errors.push('Unexpected request: '+r.url())})
+    // Audio elements are streamed off-DOM. Observe actual playback events,
+    // never substitute a player or skip decoding.
+    await p.addInitScript(()=>{
+      window.played=[]
+      const AudioElement=window.Audio
+      window.Audio=class extends AudioElement {
+        constructor(...args) {
+          super(...args)
+          this.addEventListener('playing',()=>window.played.push(this.currentSrc.split('/').at(-1)))
+        }
+      }
+    })
     p.setDefaultTimeout(11000)
     await p.goto(url)
     await p.waitForSelector('h1')
@@ -41,6 +53,7 @@ try {
   assert.match(await page.getAttribute('meta[name=robots]','content'),/noindex/)
   if(full) {
     await click('start')
+    assert.equal(await page.textContent('#routeName'),'Prisma')
     await key('F3')
     const limit=Date.now()+240000
     report.frames=[]
@@ -53,6 +66,7 @@ try {
       if(report.frames.length%4===0)await shot(page,'run-'+report.frames.length)
     }
     await isDialog('Ziel')
+    assert.deepEqual([...new Set((await page.evaluate(()=>window.played)).map(s=>s.split('-')[0]))].slice(0,2),['photon','solar'])
     report.time=await page.locator('.final-time').innerText()
     await shot(page,'finish')
     await click('replay')
@@ -74,6 +88,41 @@ try {
     await isDialog('Pause')
   } else {
     await shot(page,'menu')
+    await click('radio')
+    await isDialog('Soundtrack')
+    for (const id of ['photon','solar','amethyst','horizon','eclipse']) {
+      await click('song',id)
+      await page.waitForFunction(id=>window.played.at(-1)?.startsWith(id+'-'),id)
+    }
+    await click('song','mix')
+    await page.waitForFunction(()=>window.played.at(-1)?.startsWith('photon-'))
+    report.audio=await page.evaluate(()=>window.played)
+    await shot(page,'radio')
+    await key('Escape')
+    await click('map')
+    await shot(page,'prisma-map')
+    await page.locator('.preview .primary').click()
+    await click('start')
+    await page.waitForFunction(()=>document.querySelector('#dimension')?.textContent==='Neon Abyss')
+    await key('m')
+    await page.waitForFunction(()=>window.played.at(-1)?.startsWith('solar-'))
+    await page.waitForFunction(()=>document.querySelector('#notice')?.textContent.startsWith('Portal 1'))
+    await shot(page,'portal')
+    await page.waitForFunction(()=>document.querySelector('#dimension')?.textContent==='Solar Rift')
+    await page.waitForTimeout(2400)
+    await shot(page,'solar')
+    await key('Escape');await click('home')
+    await click('mode');await click('select-mode','practice')
+    for(const [idx,realm] of [[3,'Amethyst'],[7,'Neon Abyss']]) {
+      await page.locator('[data-action=train]').nth(idx).click()
+      await page.waitForFunction(name=>document.querySelector('#dimension')?.textContent===name,realm)
+      await page.waitForTimeout(2400)
+      await shot(page,'portal-'+idx)
+      await key('Escape')
+      if(idx===3)await click('section')
+      else await click('home')
+    }
+    await click('mode');await click('select-mode','time')
     await click('help');await isDialog('Steuerung');await key('Escape')
     await click('log');await isDialog('Version');await key('Escape')
     await click('sound'); await click('sound')

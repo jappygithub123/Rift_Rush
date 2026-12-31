@@ -204,3 +204,48 @@ main[data-view=map] { background:radial-gradient(ellipse at 70% 50%,#353fa12b,tr
   .skins .option { gap:5px }
   .orb { width:27px; height:27px }
 }
+
+/* Soundtrack and portal cues */
+.radio,#nowPlaying { gap:10px; align-items:center; font-weight:600; color:#f2f5ff; font-size:15px }
+.radio { padding:0 16px; height:44px; border-radius:24px; background:#09091dbd; border:1px solid #e4e6ff47; backdrop-filter:blur(12px) }
+.radio svg,#nowPlaying svg { color:var(--route) }
+.playlist .option { justify-content:flex-start; min-height:53px; padding:10px 12px }
+.playlist .option .track-no { font:800 12px var(--display); margin:0 7px 0 0 }
+.playlist .option svg:first-of-type { margin-left:auto }
+.playlist .option svg+svg { display:none }
+.playlist .option:not(.active) svg { opacity:.62; width:15px }
+#nowPlaying:not([hidden]) { display:flex; position:absolute; bottom:max(6vh,env(safe-area-inset-bottom)); left:4vw; text-shadow:0 1px 5px #000 }
+#dimension { margin-top:12px; color:var(--route); font-size:12px; font-weight:700; letter-spacing:.19em; text-transform:uppercase }
+.gate-mark { height:9px; width:5px; position:absolute; top:-2.5px; transform:skew(-22deg); box-shadow:0 0 0 1px #050920 }
+.group { display:block; font-size:11px; letter-spacing:.21em; margin:15px 0 6px; color:#aab2c9 }
+.group:first-of-type { color:#44ffcd }
+main[data-view=map] .option { padding:10px 11px }
+main[data-view=map] .preview header { margin-bottom:8px }
+main[data-view=map] .preview .primary { position:sticky; bottom:0 }
+@media (pointer:coarse) {
+  #nowPlaying:not([hidden]) { display:none }
+}
+@media (max-width:760px), (max-height:600px) {
+  .radio { width:36px; height:36px; padding:0 }
+  .radio span { display:none }
+  .tools { gap:6px }
+  .world { letter-spacing:.09em }
+  .world span { display:none }
+  .group { margin-top:7px; font-size:10px }
+  #dimension { font-size:10px; margin-top:7px }
+  main[data-view=map] .option { padding:7px 9px }
+  main[data-view=map] .option:not(.active) p { display:none }
+  main[data-view=map] .option { min-height:37px }
+  .medals { font-size:12px; margin-top:7px }
+}
+@media (max-aspect-ratio:94/100) {
+  .radio { width:39px; height:39px }
+  main[data-view=map] .preview .primary { margin-top:7px; min-height:40px; padding:8px }
+  #dimension { font-size:11px }
+}
+@media (max-width:370px) {
+  .top { left:3vw; right:3vw }
+  .world { font-size:10px; gap:4px }
+  .tools { gap:4px }
+  .tools button { width:35px; height:35px }
+}

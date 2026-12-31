@@ -1,6 +1,8 @@
 # Rift Rush — Zero Gravity
 
-Spielbare Alpha 0.1.0 des 3D-Antigravitationsrennspiels für die Mega-Chip-Arcade. Auf Eclipse führen die Routen Orbit, Helix und Dive um einen dunklen Stern. Wer die beiden Sprungringe trifft, kann über Nadelöhr und Flip auf die Unterseite von Orbit wechseln.
+**Alpha 0.2.0 · Neon Abyss** bringt die neue Strecke **Prisma** in die Mega-Chip-Arcade. Die Kugel beschleunigt auf 10,62 km durch drei Dimensionsportale. Du landest an der Wand, an der Decke und schließlich wieder auf dem Boden. Prisma hat 12,5 % mehr Grundtempo als Eclipse.
+
+Unter **Strecke** bleiben Orbit, Helix und Dive inklusive Nadelöhr und Flip spielbar. Die bisherigen Zeiten und Ghosts behalten ihre Speicherplätze. Der [Archivbranch für Eclipse 0.1.0](https://github.com/jappygithub123/Rift_Rush/tree/archive/eclipse-0.1.0) enthält zusätzlich die ursprüngliche Version.
 
 ## Spielen
 
@@ -19,19 +21,32 @@ Der lokale Server nennt die Adresse im Terminal. Auf **Rennen starten** drücken
 | Springen, im Tunnel die Wand wechseln | Leertaste | ↑ / A |
 | Boost | Shift halten | Blitz / RT |
 | Pause | Esc | Pause / Start |
+| Nächster Musiktitel | M | Soundtrack im Pausenmenü |
 | Neustart | R | Pausemenü |
 | Kamera, Vollbild | C, F | Einstellungen, Vollbildsymbol |
+
+## Soundtrack
+
+Über das Musiksymbol oben rechts kannst du alle Titel vorhören und eine Schleife wählen. **Mix** spielt alle fünf Titel nacheinander. Auf Prisma beginnt der Mix mit Photon Drift, auf den Eclipse-Strecken mit dem Original. Die Musik startet nach deiner ersten Interaktion.
+
+| Titel | Tempo | Länge |
+| --- | ---: | ---: |
+| [Photon Drift](arcade/rift-rush/src/sound/photon.mp3) | 144 BPM | 1 min 47 s |
+| [Solar Flare](arcade/rift-rush/src/sound/solar.mp3) | 148 BPM | 1 min 44 s |
+| [Amethyst](arcade/rift-rush/src/sound/amethyst.mp3) | 142 BPM | 1 min 48 s |
+| [Event Horizon](arcade/rift-rush/src/sound/horizon.mp3) | 146 BPM | 1 min 45 s |
+| [Eclipse](arcade/rift-rush/src/sound/eclipse.mp3) | 136 BPM | 1 min 25 s |
 
 ## Bauen und prüfen
 
 | Befehl | Ergebnis |
 | --- | --- |
 | `pnpm test` | Tests für Strecken, Steuerung, Punktestand, Landungen, Abzweigungen und Ghosts |
-| `pnpm benchmark` | Sechs Varianten mit je fünf reproduzierbaren Bot-Fahrten |
+| `pnpm benchmark` | Sieben Varianten mit je fünf reproduzierbaren Bot-Fahrten |
 | `pnpm build` | Relatives Webpaket in `dist/arcade/rift-rush/` mit lokalen Assets und Lizenzhinweisen |
 | `pnpm offline` | Einzeldatei in `artifacts/Rift-Rush.html` für lokale Tests |
 | `pnpm qa` | Test des gebauten Webpakets in lokal installiertem Chrome, einschließlich Touch-Emulation |
-| `pnpm qa:full` | Komplette Fahrt auf Orbit, Ergebnis, Replay, Neuladen und Ghost Race |
+| `pnpm qa:full` | Komplette Fahrt auf Prisma, Musikwechsel, Ergebnis, Replay, Neuladen und Ghost Race |
 
 ## GitHub und Deployment
 

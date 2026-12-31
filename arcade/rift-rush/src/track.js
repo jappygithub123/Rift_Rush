@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { sample } from './race.js';
+import { dimensionAt, sample } from './race.js';
+import { createPortals } from './portals.js';
+import { dimensionColors } from './worlds.js';
 
 // Markings are evaluated in metres, so they curve with the actual collision surface.
 const ROAD = 0, STRIPE = 1, BOOST = 2, JUMP = 3, NEEDLE = 4, FLIP = 5, EXIT = 6;
@@ -307,6 +309,7 @@ function buildChunk(course, courses, start, end, color, distant) {
   const batch = new Batch(), halo = new Batch();
   const gate = course.gate;
   const shortcut = course === courses[3] || course === courses[4];
+  const nearPortal = s => course.portals?.some(value => Math.abs(value-s) < 110);
   const finish = course.length;
   const cuts = new Set([start,end]);
   const cut = s => { if (s > start && s < end) cuts.add(s); };
@@ -360,7 +363,7 @@ function buildChunk(course, courses, start, end, color, distant) {
 
   const within = s => s >= start && s < end;
   for (let s = 28; s < end; s += 68) {
-    if (!within(s)) continue;
+    if (!within(s) || nearPortal(s)) continue;
     const frame = sample(course, s);
     if (frame.gap || frame.tunnel || (shortcut && s > finish-35)) continue;
     beacon(batch, halo, frame, color, -1);
@@ -368,7 +371,7 @@ function buildChunk(course, courses, start, end, color, distant) {
   }
   // Sparse split arches at the sides of long runs keep the sky unobstructed.
   for (let s = 255; s < end; s += 354) {
-    if (!within(s) || course.checkpoints.some(cp => Math.abs(cp-s) < 70)) continue;
+    if (!within(s) || nearPortal(s) || course.checkpoints.some(cp => Math.abs(cp-s) < 70)) continue;
     const frame = sample(course, s);
     if (frame.gap || frame.tunnel || (gate && Math.abs(gate.s-s) < 85)) continue;
     if (shortcut && s > finish-100) continue;
@@ -392,7 +395,7 @@ function buildChunk(course, courses, start, end, color, distant) {
   }
   if (!shortcut) {
     for (const s of [76, ...course.checkpoints.filter(s => s > 120 && s < finish-45), finish-32]) {
-      if (!within(s)) continue;
+      if (!within(s) || nearPortal(s)) continue;
       const frame = sample(course,s);
       if (frame.gap || frame.tunnel) continue;
       const r = frame.width*.5 + 2.3;
@@ -416,12 +419,17 @@ export function createTrack(scene, courses) {
     blending: THREE.AdditiveBlending, forceSinglePass: true,
   });
   const group = new THREE.Group();
-  group.name = 'Eclipse tracks';
+  group.name = 'Race surfaces';
   const chunks = [];
-  for (const course of courses) {
-    const color = new THREE.Color(course.color);
-    for (let start = 0; start < course.length; start += 540) {
-      const end = Math.min(start+540, course.length);
+  let portals;
+  function build(course) {
+    const prisma = course.id === 'prisma';
+    const cuts = [0, ...(course.portals || []), course.length];
+    for (let start = 540; start < course.length; start += 540) cuts.push(start);
+    cuts.sort((a,b) => a-b);
+    for (let i=1;i<cuts.length;i++) {
+      const start = cuts[i-1], end = cuts[i];
+      const color = new THREE.Color(prisma ? dimensionColors[dimensionAt(course, start)] : course.color);
       const [surface, halo] = buildChunk(course, courses, start, end, color, false);
       const deck = surface.mesh(material);
       if (!deck) continue;
@@ -431,9 +439,10 @@ export function createTrack(scene, courses) {
       far.visible = false;
       group.add(deck, far);
       if (light) group.add(light);
-      chunks.push({ deck, far, light });
+      chunks.push({ deck, far, light, prisma });
     }
   }
+  for (const course of courses) if (course.id !== 'prisma') build(course);
   scene.add(group);
 
   // CubeCamera renders six views. Retain the nearest rails and use the
@@ -451,17 +460,26 @@ export function createTrack(scene, courses) {
 
   return {
     setProbe,
-    update(state, time, beat = 0) {
+    update(state, time, beat = 0, calm = false) {
+      const course = courses[state.index];
+      const prisma = course?.id === 'prisma';
+      if (prisma && !portals) {
+        build(course);
+        portals = createPortals(scene,course);
+      }
+      if (prisma) portals.update(state,time,beat,calm);
+      else portals?.hide();
       uniforms.ball.value.copy(state.pos);
       uniforms.seconds.value = time;
       uniforms.beat.value = beat;
       for (const chunk of chunks) {
         const bounds = chunk.deck.geometry.boundingSphere;
-        chunk.dist = bounds.center.distanceTo(state.pos) - bounds.radius;
+        chunk.dist = prisma === chunk.prisma ? bounds.center.distanceTo(state.pos) - bounds.radius : Infinity;
       }
       setProbe(false);
     },
     dispose() {
+      portals?.dispose();
       scene.remove(group);
       for (const mesh of group.children) mesh.geometry.dispose();
       material.dispose();

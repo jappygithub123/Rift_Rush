@@ -1,3 +1,5 @@
+import { dimensionColors } from './worlds.js'
+import { createCameraFrame } from './camera.js'
 import * as T from 'three'
 import { courses, sample } from './race.js'
 import { createTrack } from './track.js'
@@ -7,7 +9,6 @@ export const materials = ['Liquid Chrome','Black Mercury','Polished Gold','Iride
   'Transparent Glass','Supernova','Singularity','Neon Plasma','Obsidian']
 export const cameras = ['Chase','Cinematic','FPV','Near Ball','Replay']
 const vec = () => new T.Vector3()
-const axisY = new T.Vector3(0, 1, 0)
 const clamp = T.MathUtils.clamp
 const damp = T.MathUtils.damp
 
@@ -87,7 +88,7 @@ function makeTrail(scene) {
     }
     if(reset || distance>12) for(let j=6;j<a.length;j+=6) a.copyWithin(j,0,6)
     last.copy(s.pos)
-    color.set(tint==='auto'?courses[s.index].color:tint)
+    color.set(tint==='auto'?(s.index===5?dimensionColors[s.dimension]:courses[s.index].color):tint)
     for(let i=0;i<count*2;i++) {
       const f=Math.pow(1-Math.floor(i/2)/count,4)*(s.boosting?1.3:.39)
       colors.setXYZ(i,color.r*f,color.g*f,color.b*f)
@@ -97,31 +98,48 @@ function makeTrail(scene) {
   return Object.assign(update,{mesh})
 }
 
-// Orthographic overview shares the exact splines with gameplay, including both shortcuts.
+// Centred separately so the Eclipse courses and Prisma never overlap.
 function makeMap() {
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,1,15000)
   const root = new T.Group()
   scene.add(root)
-  const lines = courses.map(c=>{
-    const points=[]
-    for(let i=0;i<=500;i++) points.push(sample(c,c.length*i/500).p.add(new T.Vector3(1080,110,0)))
-    const mesh=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),500,10,5,false),
-      new T.MeshBasicMaterial({ color:c.color, transparent:true }))
-    root.add(mesh)
-    const marker = new T.Mesh(new T.SphereGeometry(35,12,10),new T.MeshBasicMaterial({color:c.color}))
-    marker.position.copy(points[0])
-    root.add(marker)
-    return mesh
+  const worlds = [new T.Group(), new T.Group()]
+  const lines = []
+  root.add(...worlds)
+  courses.forEach((c,i)=>{
+    const parent=worlds[Number(i===5)]
+    const edges=[0,...c.portals,c.length]
+    for(let n=0;n<edges.length-1;n++) {
+      const start=edges[n], length=edges[n+1]-start
+      const count=Math.ceil(length/15)
+      const points=Array.from({length:count+1},(_,j)=>sample(c,start+length*j/count).p)
+      const color=i===5?dimensionColors[n]:c.color
+      const mesh=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),count,i===5?16:10,6,false),
+        new T.MeshBasicMaterial({ color, transparent:true }))
+      parent.add(mesh)
+      lines.push({mesh,i})
+      const marker=new T.Mesh(n?new T.OctahedronGeometry(76):new T.SphereGeometry(38,12,10),
+        new T.MeshBasicMaterial({color:n?0xffffff:color}))
+      marker.position.copy(points[0])
+      parent.add(marker)
+    }
   })
+  for(const group of worlds) {
+    const bounds=new T.Box3().setFromObject(group)
+    group.position.copy(bounds.getCenter(vec())).negate()
+    group.userData.radius=bounds.getBoundingSphere(new T.Sphere()).radius
+  }
   return (renderer,index,angle,tilt,aspect) => {
-    const size = Math.max(1750,1800/aspect)
+    const selected=Number(index===5)
+    worlds.forEach((group,i)=>group.visible=i===selected)
+    const size = worlds[selected].userData.radius*.92/Math.min(aspect,1)
     camera.left=-size*aspect; camera.right=size*aspect
     camera.top=size; camera.bottom=-size
     camera.position.set(0,Math.sin(tilt)*6000,Math.cos(tilt)*6000)
     camera.lookAt(0,0,0)
     camera.updateProjectionMatrix()
     root.rotation.y=angle
-    lines.forEach((line,i)=>line.material.opacity=i===index || i>2 ? 1 : .45)
+    lines.forEach(({mesh,i})=>mesh.material.opacity=i===index || i>2 ? 1 : .4)
     renderer.clearDepth()
     renderer.render(scene,camera)
   }
@@ -149,9 +167,9 @@ export function createView(canvas) {
   const collider = new T.Mesh(new T.SphereGeometry(1.05,16,12),
     new T.MeshBasicMaterial({color:0xe9ff56,wireframe:true}))
   scene.add(collider)
-  const look = vec(), desired=vec(), up=vec(), right=vec(), temp=vec()
-  const basis = new T.Matrix4(), orientation = new T.Quaternion(), frame = new T.Quaternion()
-  let lastTime=-10, lastCourse=-1, lastRespawn=-1, lastView='', frames=0
+  const look = vec(), desired=vec(), temp=vec()
+  const cameraFrame = createCameraFrame()
+  let lastTime=-10, lastDistance=0, lastCourse=-1, lastRespawn=-1, lastView='', frames=0
   let scale=1, avg=.016, quality, map, lastW=0, lastH=0
   const debug = { fps:0,ms:0,calls:0,triangles:0 }
   function resize() {
@@ -167,8 +185,9 @@ export function createView(canvas) {
   function render(s,opts,dt,time,beat,rival) {
     const {view,settings,route}=opts
     const menu=view==='menu' || view==='map' || view==='garage'
-    const reset=lastView!==view || lastRespawn!==s.respawns || lastCourse!==s.index || s.time<lastTime
-    lastCourse=s.index; lastView=view; lastTime=s.time; lastRespawn=s.respawns
+    const reset=lastView!==view || lastRespawn!==s.respawns || lastCourse!==s.index || s.time<lastTime ||
+      Math.abs(s.s-lastDistance)>32
+    lastCourse=s.index; lastView=view; lastTime=s.time; lastDistance=s.s; lastRespawn=s.respawns
     frames++
     avg += (Math.min(.2,dt)-avg)*.05
     if(frames%100===0 && settings.quality==='auto') {
@@ -183,8 +202,8 @@ export function createView(canvas) {
     const calm=settings.comfort
     const rollTime=calm?0:time
     const narrow=aspect<.94
-    sky(rollTime,aspect)
-    track.update(s, time, calm?0:beat)
+    sky(rollTime,aspect,s)
+    track.update(s, time, calm?0:beat,calm)
     ball.position.copy(s.pos)
     ball.rotation.x=menu?0:-s.s
     ball.rotation.y=menu ? opts.angle : s.x*.32
@@ -228,17 +247,7 @@ export function createView(canvas) {
       const fpv=mode===2
       const targetFov=(narrow?83:65)+(calm?0:12*speed+5*flying+(s.boosting?5:0))+(fpv?7:0)
       camera.fov=reset?targetFov:damp(camera.fov,targetFov,6,dt)
-      // Interpolate a full orientation frame, so loops never depend on world up.
-      basis.makeBasis(s.right,s.up,temp.copy(s.forward).negate())
-      orientation.setFromRotationMatrix(basis).normalize()
-      if(reset) frame.copy(orientation)
-      else frame.slerp(orientation,1-Math.exp(-(calm?7:16)*dt))
-      up.set(0,1,0).applyQuaternion(frame)
-      right.set(1,0,0).applyQuaternion(frame)
-      if(calm && s.tunnel) {
-        const base=axisY.clone().projectOnPlane(s.forward)
-        if(base.lengthSq()>.1) up.lerp(base.normalize(),.28).normalize()
-      }
+      const { up, right }=cameraFrame(s,dt,calm,reset)
       const dist=fpv?-.32:mode===3?4.3:mode===1?12:mode===4?8:7.6
       const height=fpv?.39:mode===3?1.9:mode===1?5.8:3.36
       const lateral = mode===4?Math.sin(time*.6)*4.2:mode===1?2.45:-s.lateralSpeed*.046
@@ -275,7 +284,7 @@ export function createView(canvas) {
       renderer.setClearColor(0x080a1b)
       renderer.clear()
       map ||= makeMap()
-      const split=narrow ? 0 : Math.round(lastW*.4)
+      const split=narrow ? 0 : Math.min(Math.round(lastW*.53),Math.round(lastW*.06)+460)
       const bottom=narrow?Math.round(lastH*.54):0
       const width=lastW-split, height=lastH-bottom
       renderer.setViewport(split,bottom,width,height)
